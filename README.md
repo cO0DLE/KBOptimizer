@@ -5,6 +5,8 @@
 A Windows 10/11 desktop utility (.NET 8, WPF): system optimization, junk cleaning, app uninstaller, Defender quick scan and network tuning. Dark theme, custom accent color, Ukrainian and English UI.
 
 ## Features
+<img width="1001" height="660" alt="image" src="https://github.com/user-attachments/assets/39ce1ecc-a368-4ad2-bd87-c699cc678851" />
+
 
 | Section | What it does |
 |---|---|
