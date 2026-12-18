@@ -1,0 +1,13 @@
+.vs/
+bin/
+obj/
+publish/
+*.user
+*.suo
+*.userprefs
+*.log
+*.zip
+.idea/
+.vscode/
+*.DotSettings.user
+Thumbs.db

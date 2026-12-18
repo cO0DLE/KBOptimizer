@@ -1,0 +1,234 @@
+<Window x:Class="KBOptimizer.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="KB OPTIMIZING — Global Kb"
+        Width="1000" Height="660"
+        WindowStartupLocation="CenterScreen"
+        WindowStyle="None" ResizeMode="CanMinimize"
+        Background="{StaticResource BgBrush}"
+        Foreground="{StaticResource TextBrush}"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13">
+
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="56" ResizeBorderThickness="0" GlassFrameThickness="0"
+                            CornerRadius="0" UseAeroCaptionButtons="False"/>
+    </shell:WindowChrome.WindowChrome>
+
+    <Border BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="56"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <Grid Grid.Row="0" Background="{StaticResource SurfaceBrush}">
+                <StackPanel Margin="20,0,0,0" VerticalAlignment="Center" HorizontalAlignment="Left">
+                    <TextBlock Text="KB OPTIMIZING" FontSize="15" FontWeight="Bold"
+                               Foreground="{DynamicResource AccentBrush}"/>
+                    <TextBlock Text="Global Kb" FontSize="11" Foreground="{StaticResource MutedBrush}"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
+                            shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                    <Button Style="{StaticResource GhostButton}" Content="–" FontSize="16" Click="Minimize_Click"/>
+                    <Button Style="{StaticResource CloseButton}" Content="✕" Click="Close_Click"/>
+                </StackPanel>
+            </Grid>
+
+            <TabControl x:Name="Tabs" Grid.Row="1" SelectionChanged="Tabs_SelectionChanged">
+
+                <TabItem x:Name="HomeTab" Tag="tab_home">
+                    <Grid Margin="32,24,32,16">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <StackPanel Grid.Row="0" HorizontalAlignment="Center">
+                            <TextBlock Text="KB OPTIMIZING" FontSize="40" FontWeight="ExtraBold"
+                                       HorizontalAlignment="Center" Foreground="{DynamicResource AccentBrush}"/>
+                            <TextBlock Text="Global Kb" FontSize="16" HorizontalAlignment="Center"
+                                       Foreground="{StaticResource MutedBrush}"/>
+                        </StackPanel>
+
+                        <UniformGrid Grid.Row="1" Columns="3" Rows="2" Margin="0,24,0,0">
+                            <Button Style="{StaticResource CardButton}" Click="CreateRestore_Click">
+                                <StackPanel>
+                                    <TextBlock Tag="home_restore" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    <TextBlock Tag="home_restore_d" FontSize="12" Opacity="0.7" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource CardButton}" Click="Optimize_Click">
+                                <StackPanel>
+                                    <TextBlock Tag="home_optimize" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    <TextBlock Tag="home_optimize_d" FontSize="12" Opacity="0.7" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource CardButton}" Click="OpenApps_Click">
+                                <StackPanel>
+                                    <TextBlock Tag="home_uninstall" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    <TextBlock Tag="home_uninstall_d" FontSize="12" Opacity="0.7" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource CardButton}" Click="CleanJunk_Click">
+                                <StackPanel>
+                                    <TextBlock Tag="home_junk" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    <TextBlock Tag="home_junk_d" FontSize="12" Opacity="0.7" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource CardButton}" Click="Scan_Click">
+                                <StackPanel>
+                                    <TextBlock Tag="home_scan" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    <TextBlock Tag="home_scan_d" FontSize="12" Opacity="0.7" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource CardButton}" Click="OpenNet_Click">
+                                <StackPanel>
+                                    <TextBlock Tag="home_net" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    <TextBlock Tag="home_net_d" FontSize="12" Opacity="0.7" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                                </StackPanel>
+                            </Button>
+                        </UniformGrid>
+                    </Grid>
+                </TabItem>
+
+                <TabItem x:Name="AppsTab" Tag="tab_apps">
+                    <Grid Margin="32,20,32,16">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Tag="refresh" Padding="14,6" Click="RefreshApps_Click"/>
+                            <TextBlock Tag="uninstall_title" FontSize="22" FontWeight="SemiBold"
+                                       VerticalAlignment="Center" Foreground="{DynamicResource AccentBrush}"/>
+                        </DockPanel>
+
+                        <ListView x:Name="AppList" Grid.Row="1" Margin="0,16" SelectionMode="Extended"
+                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListView.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+                                        <TextBlock Text="{Binding Details}" FontSize="11" Opacity="0.65"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListView.ItemTemplate>
+                        </ListView>
+
+                        <StackPanel Grid.Row="2" Orientation="Horizontal">
+                            <Button Tag="uninstall_selected" Click="UninstallSelected_Click"/>
+                            <Button Tag="uninstall_bloat" Margin="12,0,0,0" Click="RemoveBuiltIn_Click"/>
+                        </StackPanel>
+                    </Grid>
+                </TabItem>
+
+                <TabItem x:Name="NetTab" Tag="tab_net">
+                    <ScrollViewer Margin="32,20,32,16" VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel MaxWidth="700" HorizontalAlignment="Left" Margin="0,0,16,0">
+                            <TextBlock Tag="net_title" FontSize="22" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource AccentBrush}"/>
+
+                            <Button Style="{StaticResource CardButton}" Margin="0,16,0,0" Click="UltraBoost_Click">
+                                <StackPanel>
+                                    <TextBlock Tag="net_ultra" FontSize="16" FontWeight="SemiBold"/>
+                                    <TextBlock Tag="net_ultra_d" FontSize="12" Opacity="0.7" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                                </StackPanel>
+                            </Button>
+
+                            <TextBlock Tag="net_dns" FontWeight="SemiBold" Margin="0,24,0,8"
+                                       Foreground="{DynamicResource AccentBrush}"/>
+                            <ComboBox x:Name="DnsBox" Width="300" HorizontalAlignment="Left" DisplayMemberPath="Name"
+                                      SelectionChanged="DnsBox_SelectionChanged"/>
+
+                            <TextBlock Tag="net_mtu" FontWeight="SemiBold" Margin="0,24,0,6"
+                                       Foreground="{DynamicResource AccentBrush}"/>
+                            <RadioButton x:Name="MtuStandard" Tag="net_mtu_std" GroupName="Mtu" Checked="Mtu_Checked"/>
+                            <RadioButton x:Name="MtuJumbo" Tag="net_mtu_jumbo" GroupName="Mtu" Checked="Mtu_Checked"/>
+                            <TextBlock x:Name="MtuWarning" Tag="net_mtu_warn" TextWrapping="Wrap" Margin="0,6,0,0"
+                                       Foreground="#E5A23A" Visibility="Collapsed"/>
+                            <Button Tag="net_apply_mtu" HorizontalAlignment="Left" Margin="0,10,0,0" Click="ApplyMtu_Click"/>
+
+                            <TextBlock Tag="net_tools" FontWeight="SemiBold" Margin="0,24,0,8"
+                                       Foreground="{DynamicResource AccentBrush}"/>
+                            <StackPanel Orientation="Horizontal">
+                                <Button Tag="net_registry" Click="RegistryTweaks_Click"/>
+                                <Button Tag="net_winsock" Margin="12,0,0,0" Click="ResetStack_Click"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+
+                <TabItem x:Name="SettingsTab" Tag="tab_settings">
+                    <ScrollViewer Margin="32,20,32,16" VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel MaxWidth="660" HorizontalAlignment="Left" Margin="0,0,16,0">
+                            <TextBlock Tag="settings_title" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,16"
+                                       Foreground="{DynamicResource AccentBrush}"/>
+
+                            <TextBlock Tag="accent" FontWeight="SemiBold" Margin="0,0,0,8"
+                                       Foreground="{DynamicResource AccentBrush}"/>
+                            <Border Background="{StaticResource SurfaceBrush}" CornerRadius="8" Padding="16">
+                                <StackPanel>
+                                    <WrapPanel x:Name="Swatches"/>
+                                    <Grid Margin="0,14,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Border x:Name="PreviewBox" Width="52" Height="52" CornerRadius="8"
+                                                VerticalAlignment="Top"/>
+                                        <StackPanel Grid.Column="1" Margin="16,0">
+                                            <Slider x:Name="SliderR" Minimum="0" Maximum="255" Margin="0,2"
+                                                    ValueChanged="Slider_Changed"/>
+                                            <Slider x:Name="SliderG" Minimum="0" Maximum="255" Margin="0,2"
+                                                    ValueChanged="Slider_Changed"/>
+                                            <Slider x:Name="SliderB" Minimum="0" Maximum="255" Margin="0,2"
+                                                    ValueChanged="Slider_Changed"/>
+                                        </StackPanel>
+                                        <TextBox x:Name="HexBox" Grid.Column="2" Width="96" VerticalAlignment="Top"
+                                                 MaxLength="9" KeyDown="HexBox_KeyDown" LostFocus="HexBox_LostFocus"/>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <TextBlock Tag="risk" FontWeight="SemiBold" Margin="0,22,0,6"
+                                       Foreground="{DynamicResource AccentBrush}"/>
+                            <RadioButton x:Name="RiskSafe" Tag="risk_safe" GroupName="Risk" Checked="Risk_Checked"/>
+                            <RadioButton x:Name="RiskAggressive" Tag="risk_aggr" GroupName="Risk" Checked="Risk_Checked"/>
+                            <TextBlock x:Name="RiskWarning" Tag="risk_warn" TextWrapping="Wrap" Margin="0,6,0,0"
+                                       Foreground="#E5A23A" Visibility="Collapsed"/>
+
+                            <CheckBox x:Name="SysMainCheck" Tag="sysmain" Margin="0,18,0,0"
+                                      Checked="SysMain_Changed" Unchecked="SysMain_Changed"/>
+                            <TextBlock Tag="sysmain_note" TextWrapping="Wrap" FontSize="12"
+                                       Foreground="{StaticResource MutedBrush}"/>
+
+                            <TextBlock Tag="language" FontWeight="SemiBold" Margin="0,22,0,6"
+                                       Foreground="{DynamicResource AccentBrush}"/>
+                            <RadioButton x:Name="LangUk" Content="Українська" GroupName="Lang" Checked="Language_Checked"/>
+                            <RadioButton x:Name="LangEn" Content="English" GroupName="Lang" Checked="Language_Checked"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+            </TabControl>
+
+            <Border Grid.Row="2" Background="{StaticResource SurfaceBrush}" Padding="20,10">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="280"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="StatusText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                               Foreground="{StaticResource MutedBrush}"/>
+                    <ProgressBar x:Name="Progress" Grid.Column="1" Maximum="100"/>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</Window>
