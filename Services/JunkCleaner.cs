@@ -1,16 +1,46 @@
 using System.IO;
+
 namespace KBOptimizer.Services;
+
+public sealed record CleanedFolder(string Path, int Files, long Bytes);
+
+public sealed record CleanResult(IReadOnlyList<CleanedFolder> Folders, int Skipped)
+{
+    public int Files => Folders.Sum(f => f.Files);
+    public long Bytes => Folders.Sum(f => f.Bytes);
+}
 
 public static class JunkCleaner
 {
     private static readonly string[] BrowserCaches = { "Cache", "Code Cache", "GPUCache" };
 
-    public static Task<long> CleanAsync() => Task.Run(() => Targets().Sum(Purge));
+    private sealed class Stats
+    {
+        public int Files;
+        public long Bytes;
+        public int Skipped;
+    }
+
+    public static Task<CleanResult> CleanAsync() => Task.Run(() =>
+    {
+        var folders = new List<CleanedFolder>();
+        var skipped = 0;
+
+        foreach (var target in Targets().Distinct(StringComparer.OrdinalIgnoreCase).Where(Directory.Exists))
+        {
+            var stats = new Stats();
+            Purge(target, stats);
+            folders.Add(new CleanedFolder(target, stats.Files, stats.Bytes));
+            skipped += stats.Skipped;
+        }
+
+        return new CleanResult(folders, skipped);
+    });
 
     private static IEnumerable<string> Targets()
     {
         yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp");
-        yield return Path.GetTempPath();
+        yield return Path.TrimEndingDirectorySeparator(Path.GetTempPath());
 
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         var browsers = new[]
@@ -34,11 +64,10 @@ public static class JunkCleaner
         return name == "Default" || name.StartsWith("Profile ", StringComparison.Ordinal);
     }
 
-    private static long Purge(string root)
+    private static void Purge(string root, Stats stats)
     {
-        if (!Directory.Exists(root)) return 0;
+        if (!Directory.Exists(root)) return;
 
-        long freed = 0;
         var directory = new DirectoryInfo(root);
 
         try
@@ -49,17 +78,19 @@ public static class JunkCleaner
                 {
                     var size = file.Length;
                     file.Delete();
-                    freed += size;
+                    stats.Files++;
+                    stats.Bytes += size;
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
+                    stats.Skipped++;
                 }
             }
 
             foreach (var child in directory.GetDirectories())
             {
                 if (child.Attributes.HasFlag(FileAttributes.ReparsePoint)) continue;
-                freed += Purge(child.FullName);
+                Purge(child.FullName, stats);
                 try
                 {
                     child.Delete(false);
@@ -72,7 +103,5 @@ public static class JunkCleaner
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
         }
-
-        return freed;
     }
 }

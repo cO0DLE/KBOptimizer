@@ -2,59 +2,59 @@
 
 **KB OPTIMIZING · Global Kb**
 
-Утиліта для Windows 10/11 на C# (.NET 8, WPF): оптимізація системи, очищення, видалення програм, швидка перевірка Defender і мережеві налаштування. Темна тема, змінний акцентний колір, інтерфейс українською та англійською.
-
 A Windows 10/11 desktop utility (.NET 8, WPF): system optimization, junk cleaning, app uninstaller, Defender quick scan and network tuning. Dark theme, custom accent color, Ukrainian and English UI.
 
-## Можливості
+## Features
+<img width="1001" height="660" alt="image" src="https://github.com/user-attachments/assets/39ce1ecc-a368-4ad2-bd87-c699cc678851" />
 
-| Розділ | Що робить |
+
+| Section | What it does |
 |---|---|
-| Точка відновлення | Створює точку «KB Restore» через `System.Management` |
-| Оптимізація системи | cleanmgr, вимкнення телеметрії, DiagTrack, bthserv (якщо немає спарених Bluetooth-пристроїв) |
-| Програми | Список із реєстру, видалення вибраних, видалення стандартних програм Windows (Xbox, Solitaire, News тощо) |
-| Очищення сміття | `C:\Windows\Temp`, користувацький Temp, кеш Chrome і Edge |
-| Перевірка на віруси | Швидка перевірка через `MpCmdRun.exe` |
-| Net Boost | Вибір DNS (Google, Cloudflare, Quad9; IPv4 і IPv6), твіки TCP/IP в реєстрі, скидання Winsock та IPv4, MTU 1500 або 9000 |
-| Настройки | Колір інтерфейсу, мова, ступінь ризику (безпечно / агресивно), дозвіл вимкнення SysMain |
+| Restore Point | Creates a «KB Restore» restore point via `System.Management` |
+| System Optimization | cleanmgr, disabling telemetry, DiagTrack, bthserv (if there are no paired Bluetooth devices) |
+| Programs | List from the registry, uninstalling selected apps, removing default Windows apps (Xbox, Solitaire, News, etc.) |
+| Junk Cleaning | `C:\Windows\Temp`, user Temp, Chrome and Edge cache |
+| Virus Scan | Quick scan via `MpCmdRun.exe` |
+| Net Boost | DNS selection (Google, Cloudflare, Quad9; IPv4 and IPv6), TCP/IP tweaks in the registry, resetting Winsock and IPv4, MTU 1500 or 9000 |
+| Settings | UI color, language, risk level (safe / aggressive), permission to disable SysMain |
 
-Кожна дія, що змінює систему, вимагає підтвердження. `SysMain` вимикається лише якщо це явно дозволено в налаштуваннях (не рекомендовано для HDD).
+Every action that modifies the system requires confirmation. `SysMain` is only disabled if explicitly allowed in settings (not recommended for HDD).
 
-## Встановлення
+## Installation
 
-1. Встановіть [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0).
-2. Завантажте `KBOptimizer-win-x64.zip` зі сторінки [Releases](../../releases) і розпакуйте.
-3. Запустіть `KBOptimizer.exe`. Програма сама запросить права адміністратора (UAC).
+1. Install [.NET 8 Desktop Runtime](https://microsoft.com).
+2. Download `KBOptimizer-win-x64.zip` from the [Releases](../../releases) page and extract it.
+3. Run `KBOptimizer.exe`. The program will request administrator privileges (UAC) on its own.
 
-## Збірка з вихідного коду
+## Building from Source
 
 ```powershell
-git clone https://github.com/<your-name>/KBOptimizer.git
+git clone https://github.com
 cd KBOptimizer
 dotnet build KBOptimizer.sln -c Release
 ```
 
-Або відкрийте `KBOptimizer.sln` у Visual Studio 2022 (навантаження «.NET desktop development») **від імені адміністратора** і натисніть F5.
+Or open `KBOptimizer.sln` in Visual Studio 2022 (".NET desktop development" workload) **as Administrator** and press F5.
 
-## Структура
+## Structure
 
-```
+```text
 KBOptimizer/
 ├── App.xaml / App.xaml.cs
 ├── MainWindow.xaml / MainWindow.xaml.cs
 ├── app.manifest              requireAdministrator
-├── App.config                колір, мова, ризик, SysMain
+├── App.config                color, language, risk, SysMain
 ├── Models/InstalledApp.cs
-└── Services/                 відновлення, оптимізація, мережа, очищення, Defender, мова
+└── Services/                 restore, optimization, network, cleaning, Defender, language
 ```
 
-## Важливо
+## Important
 
-- Програма змінює реєстр, служби, мережеві параметри та видаляє програми. **Використовуйте на свій ризик** і перед початком створіть точку відновлення.
-- «Агресивний» режим вимикає захист Defender у реальному часі та файл підкачки. Вмикайте його лише свідомо.
-- Мережеві твіки (`TcpTimedWaitDelay`, `MaxUserPort`, `MaxHashTableSize` та інші) застарілі для сучасної Windows, і приріст швидкості буде невеликим. MTU 9000 працює лише з обладнанням, що підтримує jumbo frames.
-- Файл не підписаний цифровим підписом, тому SmartScreen або антивірус можуть показати попередження. Це очікувано для непідписаних утиліт, що змінюють систему. Вихідний код відкритий, тож його можна перевірити й зібрати самостійно.
+- The program modifies the registry, services, network parameters, and uninstalls applications. **Use at your own risk** and create a restore point before starting.
+- "Aggressive" mode disables Defender real-time protection and the page file. Enable it only consciously.
+- Network tweaks (`TcpTimedWaitDelay`, `MaxUserPort`, `MaxHashTableSize`, and others) are outdated for modern Windows, and the speed boost will be small. MTU 9000 only works with hardware that supports jumbo frames.
+- The file is not digitally signed, so SmartScreen or antivirus may show a warning. This is expected for unsigned utilities that modify the system. The source code is open, so you can inspect it and build it yourself.
 
-## Ліцензія
+## License
 
 [MIT](LICENSE)

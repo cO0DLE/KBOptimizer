@@ -1,13 +1,16 @@
-using System.IO;
 using System.Diagnostics;
+using System.IO;
+using System.Text.RegularExpressions;
 
 namespace KBOptimizer.Services;
+
+public sealed record ScanResult(int ExitCode, TimeSpan Duration, int Threats);
 
 public static class DefenderScanner
 {
     private const string Executable = "MpCmdRun.exe";
 
-    public static async Task<int> QuickScanAsync()
+    public static async Task<ScanResult> QuickScanAsync()
     {
         var path = Locate() ?? throw new FileNotFoundException(Executable);
 
@@ -18,10 +21,19 @@ public static class DefenderScanner
             RedirectStandardOutput = true
         };
 
+        var clock = Stopwatch.StartNew();
         using var process = Process.Start(info) ?? throw new InvalidOperationException(Executable);
-        await process.StandardOutput.ReadToEndAsync();
+        var output = await process.StandardOutput.ReadToEndAsync();
         await process.WaitForExitAsync();
-        return process.ExitCode;
+        clock.Stop();
+
+        return new ScanResult(process.ExitCode, clock.Elapsed, ParseThreats(output));
+    }
+
+    private static int ParseThreats(string output)
+    {
+        var match = Regex.Match(output, @"found\s+(\d+)\s+threats?", RegexOptions.IgnoreCase);
+        return match.Success && int.TryParse(match.Groups[1].Value, out var count) ? count : 0;
     }
 
     private static string? Locate()

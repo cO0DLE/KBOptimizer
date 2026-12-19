@@ -4,6 +4,8 @@ namespace KBOptimizer.Services;
 
 public sealed record DnsProvider(string Name, string[] Servers);
 
+public sealed record NetStep(string TitleKey, Func<Task<IReadOnlyList<string[]>>> Run);
+
 public static class NetworkBoost
 {
     public static IReadOnlyList<DnsProvider> Providers { get; } = new[]
@@ -28,11 +30,18 @@ public static class NetworkBoost
             EnablePMTUDiscovery = 1
         }
         foreach ($name in $values.Keys) {
-            New-ItemProperty -Path $key -Name $name -Value $values[$name] -PropertyType DWord -Force | Out-Null
+            Set-Reg $key $name $values[$name] 'DWord'
         }
         """;
 
-    public static Task SetDnsAsync(DnsProvider provider)
+    public static IReadOnlyList<NetStep> BuildOptimizeSteps(DnsProvider provider) => new[]
+    {
+        new NetStep("net_step_dns", () => SetDnsAsync(provider)),
+        new NetStep("net_step_winsock", ResetWinsockAsync),
+        new NetStep("net_step_registry", ApplyRegistryTweaksAsync)
+    };
+
+    public static Task<IReadOnlyList<string[]>> SetDnsAsync(DnsProvider provider)
     {
         var servers = string.Join(", ", provider.Servers.Select(s => $"'{s}'"));
         var script = $$"""
@@ -40,36 +49,60 @@ public static class NetworkBoost
             {{ActiveAdapters}}
             foreach ($adapter in $adapters) {
                 Set-DnsClientServerAddress -InterfaceIndex $adapter.ifIndex -ServerAddresses $servers
+                Write-Output ('##DNS|{0}|{1}' -f (Get-Clean $adapter.Name), ($servers -join ', '))
             }
             Clear-DnsClientCache
+            Write-Output '##FLUSH|ok'
             """;
         return RunScriptAsync(script);
     }
 
-    public static Task ApplyRegistryTweaksAsync() => RunScriptAsync(RegistryTweaks);
+    public static Task<IReadOnlyList<string[]>> ApplyRegistryTweaksAsync() => RunScriptAsync(RegistryTweaks);
 
-    public static Task ResetWinsockAsync() => RunCmdAsync("netsh winsock reset");
+    public static async Task<IReadOnlyList<string[]>> ResetWinsockAsync()
+    {
+        await RunCmdAsync("netsh winsock reset");
+        return new[] { new[] { "WINSOCK", "ok" } };
+    }
 
-    public static Task ResetIpv4Async() => RunCmdAsync("netsh int ipv4 reset");
+    public static async Task<IReadOnlyList<string[]>> ResetIpv4Async()
+    {
+        await RunCmdAsync("netsh int ipv4 reset");
+        return new[] { new[] { "IPV4", "ok" } };
+    }
 
-    public static Task SetMtuAsync(int mtu)
+    public static Task<IReadOnlyList<string[]>> SetMtuAsync(int mtu)
     {
         var script = $$"""
             $mtu = {{mtu}}
             {{ActiveAdapters}}
             foreach ($adapter in $adapters) {
-                Set-NetIPInterface -InterfaceIndex $adapter.ifIndex -AddressFamily IPv4 -NlMtuBytes $mtu
-                Set-NetIPInterface -InterfaceIndex $adapter.ifIndex -AddressFamily IPv6 -NlMtuBytes $mtu -ErrorAction SilentlyContinue
+                $label = Get-Clean $adapter.Name
+                foreach ($family in 'IPv4', 'IPv6') {
+                    $iface = Get-NetIPInterface -InterfaceIndex $adapter.ifIndex -AddressFamily $family -ErrorAction SilentlyContinue
+                    if ($null -eq $iface) { continue }
+                    try {
+                        Set-NetIPInterface -InterfaceIndex $adapter.ifIndex -AddressFamily $family -NlMtuBytes $mtu -ErrorAction Stop
+                        Write-Output ('##MTU|{0}|{1}|{2}|{3}' -f $label, $family, $iface.NlMtu, $mtu)
+                    } catch {
+                        if ($family -eq 'IPv4') { throw }
+                    }
+                }
             }
             """;
         return RunScriptAsync(script);
     }
 
-    private static async Task RunScriptAsync(string script)
+    private static async Task<IReadOnlyList<string[]>> RunScriptAsync(string script)
     {
-        var (code, output) = await PowerShellRunner.RunAsync(script);
-        if (code != 0)
-            throw new InvalidOperationException(output);
+        var result = await PowerShellRunner.RunTaggedAsync(script);
+        if (result.Code != 0)
+        {
+            throw new InvalidOperationException(
+                string.IsNullOrWhiteSpace(result.Output) ? $"exit code {result.Code}" : result.Output);
+        }
+
+        return result.Tags;
     }
 
     private static async Task RunCmdAsync(string command)

@@ -1,10 +1,12 @@
-using System.IO;
+using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Runtime.InteropServices;
+using System.Diagnostics;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using KBOptimizer.Models;
 using KBOptimizer.Services;
 
@@ -12,17 +14,25 @@ namespace KBOptimizer;
 
 public partial class MainWindow : Window
 {
+    private const int MaxLogLines = 1500;
+
     private static readonly string[] SwatchColors =
     {
         "#FFB900", "#F7630C", "#DA3B01", "#E74856", "#E81123", "#EA005E", "#E3008C", "#C239B3",
         "#8764B8", "#8E8CD8", "#0078D4", "#0099BC", "#00B7C3", "#00B294", "#10893E", "#7A7574"
     };
 
+    private readonly ObservableCollection<LogEntry> _log = new();
     private bool _syncing;
 
     public MainWindow()
     {
         InitializeComponent();
+
+        LogList.ItemsSource = _log;
+        _log.CollectionChanged += (_, _) =>
+            LogPlaceholder.Visibility = _log.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
         BuildSwatches();
         SyncSettingsControls();
         Localize(this);
@@ -42,6 +52,8 @@ public partial class MainWindow : Window
     private void OpenApps_Click(object sender, RoutedEventArgs e) => Tabs.SelectedItem = AppsTab;
 
     private void OpenNet_Click(object sender, RoutedEventArgs e) => Tabs.SelectedItem = NetTab;
+
+    private void ClearLog_Click(object sender, RoutedEventArgs e) => _log.Clear();
 
     private async void Tabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -64,16 +76,9 @@ public partial class MainWindow : Window
 
         await RunBusy("restore_running", async () =>
         {
-            try
-            {
-                await RestorePointService.CreateAsync("KB Restore");
-                SetStatus("restore_ok");
-            }
-            catch (Exception ex) when (ex is System.Management.ManagementException or InvalidOperationException
-                                          or UnauthorizedAccessException or COMException)
-            {
-                ShowError("restore_fail", ex.Message);
-            }
+            AddLog(LogLevel.Header, Loc.T("log_restore_header"));
+            var failed = await OptimizerActions.CreateRestorePointAsync("KB Restore", AddLog);
+            SetStatus(failed == 0 ? "restore_ok" : "restore_fail");
         });
     }
 
@@ -83,38 +88,23 @@ public partial class MainWindow : Window
 
         await RunBusy("optimize_running", async () =>
         {
-            var errors = new List<string>();
-            var applied = 0;
+            AddLog(LogLevel.Header, Loc.T("log_optimize_header"));
 
             Progress.IsIndeterminate = false;
             Progress.Maximum = steps.Count;
 
-            for (var i = 0; i < steps.Count; i++)
-            {
-                var step = steps[i];
-                Progress.Value = i;
-
-                if (!Confirm(Describe(step))) continue;
-
-                SetStatus("optimize_step", Loc.T(step.TitleKey), i + 1, steps.Count);
-                try
+            var outcome = await OptimizerActions.RunOptimizationAsync(
+                steps,
+                AddLog,
+                confirm: step => Confirm(Describe(step)),
+                onStep: (index, total, step) =>
                 {
-                    var (code, output) = await PowerShellRunner.RunAsync(step.Script);
-                    if (code == 0)
-                        applied++;
-                    else
-                        errors.Add($"{Loc.T(step.TitleKey)}: {output}");
-                }
-                catch (Win32Exception ex)
-                {
-                    errors.Add($"{Loc.T(step.TitleKey)}: {ex.Message}");
-                }
-            }
+                    Progress.Value = index;
+                    SetStatus("optimize_step", Loc.T(step.TitleKey), index + 1, total);
+                });
 
             Progress.Value = steps.Count;
-            SetStatus("optimize_done", applied, errors.Count);
-            if (errors.Count > 0)
-                ShowError("optimize_errors", string.Join(Environment.NewLine, errors));
+            SetStatus("optimize_done", outcome.Applied, outcome.Failed);
         });
     }
 
@@ -124,31 +114,96 @@ public partial class MainWindow : Window
 
         await RunBusy("junk_running", async () =>
         {
-            var freed = await JunkCleaner.CleanAsync();
-            SetStatus("junk_done", FormatSize(freed));
+            AddLog(LogLevel.Header, Loc.T("log_junk_header"));
+            var result = await OptimizerActions.CleanJunkAsync(AddLog);
+            SetStatus("junk_done", Fmt.Size(result.Bytes));
         });
     }
 
     private async void Scan_Click(object sender, RoutedEventArgs e)
     {
-        var finished = false;
-
         await RunBusy("scan_running", async () =>
         {
-            try
-            {
-                var code = await DefenderScanner.QuickScanAsync();
-                finished = true;
-                SetStatus(code switch { 0 => "scan_clean", 2 => "scan_threats", _ => "scan_fail" });
-            }
-            catch (Exception ex) when (ex is FileNotFoundException or Win32Exception or InvalidOperationException)
-            {
-                ShowError("scan_fail", ex.Message);
-            }
+            AddLog(LogLevel.Header, Loc.T("log_scan_header"));
+            var code = await OptimizerActions.ScanAsync(AddLog);
+            SetStatus(code switch { 0 => "scan_clean", 2 => "scan_threats", _ => "scan_fail" });
         });
-
-        if (finished) Progress.Value = Progress.Maximum;
     }
+
+    private async void Ultra_Click(object sender, RoutedEventArgs e)
+    {
+        var provider = DnsBox.SelectedItem as DnsProvider ?? NetworkBoost.Providers[1];
+        if (!Confirm(string.Format(Loc.T("ultra_confirm"), provider.Name))) return;
+
+        var plan = new List<(string TitleKey, Func<Task<int>> Run)>
+        {
+            ("ultra_step_restore", () => OptimizerActions.CreateRestorePointAsync("KB Ultra Restore", AddLog)),
+            ("ultra_step_junk", async () =>
+            {
+                await OptimizerActions.CleanJunkAsync(AddLog);
+                return 0;
+            }),
+            ("ultra_step_visual", () => RunPlanAsync(new[] { OptimizationPlan.VisualEffectsStep() })),
+            ("ultra_step_background", () => RunPlanAsync(OptimizationPlan.BuildBackground())),
+            ("ultra_step_network", () => OptimizerActions.RunNetworkAsync(NetworkBoost.BuildOptimizeSteps(provider), AddLog)),
+            ("ultra_step_scan", async () =>
+            {
+                var code = await OptimizerActions.ScanAsync(AddLog);
+                return code is 0 or 2 ? 0 : 1;
+            })
+        };
+
+        await RunBusy("ultra_running", async () =>
+        {
+            var clock = Stopwatch.StartNew();
+            var failed = 0;
+
+            Progress.IsIndeterminate = false;
+            Progress.Maximum = plan.Count;
+
+            for (var i = 0; i < plan.Count; i++)
+            {
+                Progress.Value = i;
+
+                var title = string.Format(Loc.T("ultra_step"), i + 1, plan.Count, Loc.T(plan[i].TitleKey));
+                SetStatus("optimize_step", Loc.T(plan[i].TitleKey), i + 1, plan.Count);
+                AddLog(LogLevel.Header, title);
+
+                var stepFailed = 0;
+                try
+                {
+                    stepFailed = await plan[i].Run();
+                }
+                catch (Exception ex) when (ex is IOException or Win32Exception
+                                              or InvalidOperationException or UnauthorizedAccessException)
+                {
+                    stepFailed = 1;
+                    AddLog(LogLevel.Error, string.Format(Loc.T("log_step_failed"), ex.Message));
+                }
+
+                failed += stepFailed;
+
+                if (i == 0 && stepFailed > 0 && !Confirm(Loc.T("ultra_no_restore")))
+                {
+                    AddLog(LogLevel.Warning, Loc.T("ultra_aborted"));
+                    SetStatus("ultra_aborted");
+                    return;
+                }
+            }
+
+            clock.Stop();
+            Progress.Value = plan.Count;
+
+            var elapsed = Fmt.Duration(clock.Elapsed);
+            AddLog(failed == 0 ? LogLevel.Success : LogLevel.Warning,
+                string.Format(Loc.T("ultra_done"), elapsed, failed));
+            AddLog(LogLevel.Info, Loc.T("ultra_restart"));
+            SetStatus("ultra_done", elapsed, failed);
+        });
+    }
+
+    private async Task<int> RunPlanAsync(IReadOnlyList<OptimizationStep> steps) =>
+        (await OptimizerActions.RunOptimizationAsync(steps, AddLog)).Failed;
 
     private async void UninstallSelected_Click(object sender, RoutedEventArgs e)
     {
@@ -161,12 +216,15 @@ public partial class MainWindow : Window
 
         await RunBusy("uninstall_running", async () =>
         {
+            AddLog(LogLevel.Header, Loc.T("log_uninstall_header"));
+
             foreach (var app in selected)
             {
                 if (!Confirm(string.Format(Loc.T("uninstall_confirm"), app.Name))) continue;
                 try
                 {
                     await UninstallService.UninstallAsync(app);
+                    AddLog(LogLevel.Success, string.Format(Loc.T("log_uninstall_done"), app.Name));
                 }
                 catch (Win32Exception ex)
                 {
@@ -184,13 +242,19 @@ public partial class MainWindow : Window
 
         await RunBusy("bloat_running", async () =>
         {
+            AddLog(LogLevel.Header, Loc.T("log_bloat_header"));
             try
             {
                 var (code, output) = await UninstallService.RemoveBuiltInAppsAsync();
                 if (code == 0)
+                {
+                    AddLog(LogLevel.Success, Loc.T("log_bloat_done"));
                     SetStatus("bloat_done");
+                }
                 else
+                {
                     ShowError("bloat_fail", output);
+                }
             }
             catch (Win32Exception ex)
             {
@@ -206,19 +270,19 @@ public partial class MainWindow : Window
         var mtu = SelectedMtu();
         if (mtu > 1500 && !Confirm(Loc.T("net_mtu_warn"))) return;
 
-        var steps = new List<(string Key, Func<Task> Run)>
+        var steps = new List<NetStep>
         {
-            ("net_step_winsock", NetworkBoost.ResetWinsockAsync),
-            ("net_step_ipv4", NetworkBoost.ResetIpv4Async),
-            ("net_step_registry", NetworkBoost.ApplyRegistryTweaksAsync)
+            new("net_step_winsock", NetworkBoost.ResetWinsockAsync),
+            new("net_step_ipv4", NetworkBoost.ResetIpv4Async),
+            new("net_step_registry", NetworkBoost.ApplyRegistryTweaksAsync)
         };
 
         if (DnsBox.SelectedItem is DnsProvider provider)
-            steps.Add(("net_step_dns", () => NetworkBoost.SetDnsAsync(provider)));
+            steps.Add(new NetStep("net_step_dns", () => NetworkBoost.SetDnsAsync(provider)));
 
-        steps.Add(("net_step_mtu", () => NetworkBoost.SetMtuAsync(mtu)));
+        steps.Add(new NetStep("net_step_mtu", () => NetworkBoost.SetMtuAsync(mtu)));
 
-        await RunBusy("net_running", () => RunSteps(steps, "net_done"));
+        await RunNetworkAsync(steps, "net_done");
     }
 
     private async void DnsBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -233,34 +297,34 @@ public partial class MainWindow : Window
             return;
         }
 
-        var steps = new List<(string Key, Func<Task> Run)>
+        var steps = new List<NetStep>
         {
-            ("net_step_dns", () => NetworkBoost.SetDnsAsync(provider))
+            new("net_step_dns", () => NetworkBoost.SetDnsAsync(provider))
         };
-        await RunBusy("net_running", () => RunSteps(steps, "net_dns_done"));
+        await RunNetworkAsync(steps, "net_dns_done");
     }
 
     private async void RegistryTweaks_Click(object sender, RoutedEventArgs e)
     {
         if (!Confirm(Loc.T("net_confirm"))) return;
 
-        var steps = new List<(string Key, Func<Task> Run)>
+        var steps = new List<NetStep>
         {
-            ("net_step_registry", NetworkBoost.ApplyRegistryTweaksAsync)
+            new("net_step_registry", NetworkBoost.ApplyRegistryTweaksAsync)
         };
-        await RunBusy("net_running", () => RunSteps(steps, "net_done"));
+        await RunNetworkAsync(steps, "net_done");
     }
 
     private async void ResetStack_Click(object sender, RoutedEventArgs e)
     {
         if (!Confirm(Loc.T("net_confirm"))) return;
 
-        var steps = new List<(string Key, Func<Task> Run)>
+        var steps = new List<NetStep>
         {
-            ("net_step_winsock", NetworkBoost.ResetWinsockAsync),
-            ("net_step_ipv4", NetworkBoost.ResetIpv4Async)
+            new("net_step_winsock", NetworkBoost.ResetWinsockAsync),
+            new("net_step_ipv4", NetworkBoost.ResetIpv4Async)
         };
-        await RunBusy("net_running", () => RunSteps(steps, "net_done"));
+        await RunNetworkAsync(steps, "net_done");
     }
 
     private async void ApplyMtu_Click(object sender, RoutedEventArgs e)
@@ -270,11 +334,11 @@ public partial class MainWindow : Window
         var mtu = SelectedMtu();
         if (mtu > 1500 && !Confirm(Loc.T("net_mtu_warn"))) return;
 
-        var steps = new List<(string Key, Func<Task> Run)>
+        var steps = new List<NetStep>
         {
-            ("net_step_mtu", () => NetworkBoost.SetMtuAsync(mtu))
+            new("net_step_mtu", () => NetworkBoost.SetMtuAsync(mtu))
         };
-        await RunBusy("net_running", () => RunSteps(steps, "net_mtu_done"));
+        await RunNetworkAsync(steps, "net_mtu_done");
     }
 
     private void Mtu_Checked(object sender, RoutedEventArgs e)
@@ -285,45 +349,29 @@ public partial class MainWindow : Window
 
     private int SelectedMtu() => MtuJumbo.IsChecked == true ? 9000 : 1500;
 
-    private async Task RunSteps(IReadOnlyList<(string Key, Func<Task> Run)> steps, string doneKey)
+    private async Task RunNetworkAsync(IReadOnlyList<NetStep> steps, string doneKey)
     {
-        var errors = new List<string>();
+        Tabs.SelectedItem = HomeTab;
 
-        Progress.IsIndeterminate = false;
-        Progress.Maximum = steps.Count;
-
-        for (var i = 0; i < steps.Count; i++)
+        await RunBusy("net_running", async () =>
         {
-            Progress.Value = i;
-            SetStatus("optimize_step", Loc.T(steps[i].Key), i + 1, steps.Count);
+            AddLog(LogLevel.Header, Loc.T("log_net_header"));
 
-            var error = await Attempt(steps[i].Run);
-            if (error is not null)
-                errors.Add($"{Loc.T(steps[i].Key)}: {error}");
-        }
+            Progress.IsIndeterminate = false;
+            Progress.Maximum = steps.Count;
 
-        Progress.Value = steps.Count;
-        if (errors.Count == 0)
-        {
-            SetStatus(doneKey);
-            return;
-        }
+            var errors = await OptimizerActions.RunNetworkAsync(steps, AddLog, (index, total, titleKey) =>
+            {
+                Progress.Value = index;
+                SetStatus("optimize_step", Loc.T(titleKey), index + 1, total);
+            });
 
-        SetStatus("net_done_errors", errors.Count);
-        ShowError("net_errors", string.Join(Environment.NewLine, errors));
-    }
-
-    private static async Task<string?> Attempt(Func<Task> step)
-    {
-        try
-        {
-            await step();
-            return null;
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
-        {
-            return ex.Message;
-        }
+            Progress.Value = steps.Count;
+            if (errors == 0)
+                SetStatus(doneKey);
+            else
+                SetStatus("net_done_errors", errors);
+        });
     }
 
     private void BuildSwatches()
@@ -457,7 +505,12 @@ public partial class MainWindow : Window
 
     private void SetBusy(bool busy)
     {
-        Tabs.IsEnabled = !busy;
+        LeftPanel.IsEnabled = !busy;
+        RightPanel.IsEnabled = !busy;
+        AppsTab.IsEnabled = !busy;
+        NetTab.IsEnabled = !busy;
+        SettingsTab.IsEnabled = !busy;
+
         Progress.IsIndeterminate = busy;
         if (!busy)
         {
@@ -470,6 +523,21 @@ public partial class MainWindow : Window
     private void SetStatus(string key, params object[] args) =>
         StatusText.Text = args.Length == 0 ? Loc.T(key) : string.Format(Loc.T(key), args);
 
+    private void AddLog(LogLevel level, string text)
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.InvokeAsync(() => AddLog(level, text));
+            return;
+        }
+
+        _log.Add(new LogEntry(DateTime.Now, level, text));
+        while (_log.Count > MaxLogLines)
+            _log.RemoveAt(0);
+
+        Dispatcher.InvokeAsync(LogScroll.ScrollToEnd, DispatcherPriority.Background);
+    }
+
     private bool Confirm(string message) =>
         MessageBox.Show(this, message, Loc.T("confirm_title"), MessageBoxButton.YesNo, MessageBoxImage.Warning)
         == MessageBoxResult.Yes;
@@ -477,6 +545,8 @@ public partial class MainWindow : Window
     private void ShowError(string key, string details)
     {
         SetStatus(key);
+        AddLog(LogLevel.Error, Loc.T(key));
+        AddLog(LogLevel.Detail, string.Format(Loc.T("log_error_detail"), details));
         MessageBox.Show(this, $"{Loc.T(key)}\n\n{details}", Loc.T("error_title"),
             MessageBoxButton.OK, MessageBoxImage.Error);
     }
@@ -485,19 +555,6 @@ public partial class MainWindow : Window
         step.WarningKey is null
             ? $"{Loc.T(step.TitleKey)}\n\n{Loc.T("confirm_action")}"
             : $"{Loc.T(step.TitleKey)}\n\n{Loc.T(step.WarningKey)}\n\n{Loc.T("confirm_action")}";
-
-    private static string FormatSize(long bytes)
-    {
-        string[] units = { "B", "KB", "MB", "GB" };
-        double value = bytes;
-        var unit = 0;
-        while (value >= 1024 && unit < units.Length - 1)
-        {
-            value /= 1024;
-            unit++;
-        }
-        return $"{value:0.#} {units[unit]}";
-    }
 
     private static void Localize(DependencyObject node)
     {

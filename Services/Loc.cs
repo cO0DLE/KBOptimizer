@@ -7,7 +7,7 @@ public static class Loc
         ["home_restore"] = ("Створити точку відновлення", "Create restore point"),
         ["home_restore_d"] = ("Знімок системи перед змінами", "System snapshot before any changes"),
         ["home_optimize"] = ("Оптимізувати систему", "Optimize system"),
-        ["home_optimize_d"] = ("Телеметрія, служби, тимчасові файли", "Telemetry, services, temporary files"),
+        ["home_optimize_d"] = ("Телеметрія, служби, анімації, тимчасові файли", "Telemetry, services, animations, temporary files"),
         ["home_uninstall"] = ("Деінсталяція програм", "Uninstall apps"),
         ["home_uninstall_d"] = ("Список встановлених програм і видалення", "Installed programs and removal"),
         ["home_junk"] = ("Очищення сміття", "Junk cleaner"),
@@ -16,6 +16,7 @@ public static class Loc
         ["home_scan_d"] = ("Швидка перевірка Microsoft Defender", "Microsoft Defender quick scan"),
         ["home_settings"] = ("Настройки", "Settings"),
         ["home_settings_d"] = ("Колір, мова, ступінь ризику", "Color, language, risk level"),
+        ["home_ultra_d"] = ("Повна оптимізація в один клік", "Full optimization in one click"),
 
         ["back"] = ("← Назад", "← Back"),
         ["ready"] = ("Готово до роботи", "Ready"),
@@ -70,8 +71,11 @@ public static class Loc
         ["optimize_done"] = ("Оптимізацію завершено: виконано {0}, з помилками {1}.", "Optimization finished: applied {0}, failed {1}."),
         ["optimize_errors"] = ("Деякі кроки завершились з помилкою.", "Some steps failed."),
         ["step_cleanmgr"] = ("Очищення тимчасових файлів (cleanmgr)", "Clean temporary files (cleanmgr)"),
+        ["step_visual"] = ("Вимкнення візуальних анімацій Windows", "Disable Windows visual animations"),
         ["step_telemetry"] = ("Вимкнення телеметрії", "Disable telemetry"),
-        ["step_services"] = ("Вимкнення зайвих служб (DiagTrack, bthserv)", "Disable unneeded services (DiagTrack, bthserv)"),
+        ["step_services"] = (
+            "Вимкнення зайвих служб (DiagTrack, dmwappushservice, MapsBroker, RetailDemo, Fax, bthserv)",
+            "Disable unneeded services (DiagTrack, dmwappushservice, MapsBroker, RetailDemo, Fax, bthserv)"),
         ["step_sysmain"] = ("Вимкнення служби SysMain", "Disable the SysMain service"),
         ["step_defender"] = ("Вимкнення Windows Defender", "Disable Windows Defender"),
         ["step_pagefile"] = ("Вимкнення файлу підкачки", "Disable the page file"),
@@ -120,7 +124,7 @@ public static class Loc
             "Змінити мережеві налаштування? Інтернет буде перемкнено.",
             "Change network settings? The internet connection will be switched."),
         ["net_running"] = ("Налаштування мережі…", "Configuring network…"),
-        ["net_step_dns"] = ("Зміна DNS", "Changing DNS"),
+        ["net_step_dns"] = ("Зміна DNS і скидання DNS-кешу", "Changing DNS and flushing the DNS cache"),
         ["net_step_registry"] = ("Твіки реєстру", "Registry tweaks"),
         ["net_step_winsock"] = ("Скидання Winsock", "Winsock reset"),
         ["net_step_ipv4"] = ("Скидання IPv4", "IPv4 reset"),
@@ -131,7 +135,126 @@ public static class Loc
         ["net_dns_done"] = ("DNS змінено.", "DNS changed."),
         ["net_mtu_done"] = ("MTU змінено.", "MTU changed."),
         ["net_done_errors"] = ("Завершено, помилок: {0}.", "Finished with {0} error(s)."),
-        ["net_errors"] = ("Деякі мережеві кроки завершились помилкою.", "Some network steps failed.")
+        ["net_errors"] = ("Деякі мережеві кроки завершились помилкою.", "Some network steps failed."),
+
+        ["log_title"] = ("Живий звіт", "Live report"),
+        ["log_clear"] = ("Очистити", "Clear"),
+        ["log_empty"] = (
+            "Тут з’явиться детальний звіт про виконані дії.",
+            "A detailed report of every action will appear here."),
+
+        ["ultra_confirm"] = (
+            "Запустити ULTRA optimizing?\n\n" +
+            "1. Точка відновлення «KB Ultra Restore»\n" +
+            "2. Очищення Temp-папок і кешу браузерів\n" +
+            "3. Вимкнення візуальних анімацій\n" +
+            "4. Вимкнення телеметрії та зайвих служб\n" +
+            "5. Мережа: DNS ({0}), скидання DNS-кешу та Winsock, твіки реєстру\n" +
+            "6. Швидка перевірка Defender\n\n" +
+            "Це змінить налаштування системи, ненадовго перерве інтернет-з’єднання, а перевірка може тривати кілька хвилин. Продовжити?",
+            "Run ULTRA optimizing?\n\n" +
+            "1. Restore point \"KB Ultra Restore\"\n" +
+            "2. Clean Temp folders and browser caches\n" +
+            "3. Disable visual animations\n" +
+            "4. Disable telemetry and unneeded services\n" +
+            "5. Network: DNS ({0}), DNS cache flush and Winsock reset, registry tweaks\n" +
+            "6. Defender quick scan\n\n" +
+            "This changes system settings, briefly interrupts the internet connection, and the scan can take several minutes. Continue?"),
+        ["ultra_running"] = ("ULTRA optimizing…", "ULTRA optimizing…"),
+        ["ultra_step"] = ("ULTRA {0}/{1}: {2}", "ULTRA {0}/{1}: {2}"),
+        ["ultra_step_restore"] = ("Точка відновлення", "Restore point"),
+        ["ultra_step_junk"] = ("Очищення Temp і кешу браузерів", "Temp and browser cache cleanup"),
+        ["ultra_step_visual"] = ("Вимкнення візуальних анімацій", "Disable visual animations"),
+        ["ultra_step_background"] = ("Телеметрія та фонові служби", "Telemetry and background services"),
+        ["ultra_step_network"] = ("Оптимізація інтернету", "Internet optimization"),
+        ["ultra_step_scan"] = ("Швидка перевірка Defender", "Defender quick scan"),
+        ["ultra_no_restore"] = (
+            "Точку відновлення створити не вдалося. Продовжити оптимізацію без неї?",
+            "The restore point could not be created. Continue optimizing without it?"),
+        ["ultra_aborted"] = ("ULTRA optimizing скасовано.", "ULTRA optimizing was cancelled."),
+        ["ultra_done"] = ("ULTRA optimizing завершено за {0}. Помилок: {1}.", "ULTRA optimizing finished in {0}. Errors: {1}."),
+        ["ultra_restart"] = (
+            "Перезавантажте ПК, щоб застосувати зміни (Winsock, мережа, анімації).",
+            "Restart the PC to apply the changes (Winsock, network, animations)."),
+
+        ["log_restore_header"] = ("Точка відновлення", "Restore point"),
+        ["log_junk_header"] = ("Очищення сміття", "Junk cleanup"),
+        ["log_optimize_header"] = ("Оптимізація системи", "System optimization"),
+        ["log_net_header"] = ("Оптимізація мережі", "Network optimization"),
+        ["log_scan_header"] = ("Перевірка на віруси (Microsoft Defender)", "Virus scan (Microsoft Defender)"),
+        ["log_uninstall_header"] = ("Деінсталяція програм", "App uninstall"),
+        ["log_bloat_header"] = ("Видалення стандартних програм Windows", "Built-in Windows app removal"),
+
+        ["log_step"] = ("Крок {0}/{1}: {2}", "Step {0}/{1}: {2}"),
+        ["log_step_skipped"] = ("Пропущено за вибором користувача: {0}", "Skipped by the user: {0}"),
+        ["log_step_failed"] = ("Крок не виконано: {0}", "Step failed: {0}"),
+        ["log_error_detail"] = ("Деталі: {0}", "Details: {0}"),
+        ["log_unset"] = ("(не було)", "(not set)"),
+
+        ["log_restore_ok"] = ("Створено точку відновлення «{0}».", "Restore point \"{0}\" created."),
+        ["log_restore_detail"] = ("Номер {0}, час {1}", "Sequence #{0}, time {1}"),
+        ["log_restore_unverified"] = (
+            "Windows прийняла запит на «{0}», але нової точки не знайдено. За замовчуванням Windows створює не більше однієї точки відновлення на 24 години.",
+            "Windows accepted the request for \"{0}\", but no new point was found. By default Windows creates at most one restore point per 24 hours."),
+
+        ["log_junk_folder"] = ("{0} — файлів: {1}, звільнено {2}", "{0} — files: {1}, freed {2}"),
+        ["log_junk_empty"] = ("Папок, де нічого не видалено: {0}", "Folders with nothing removed: {0}"),
+        ["log_junk_skipped"] = (
+            "Пропущено файлів (використовуються або немає доступу): {0}",
+            "Files skipped (in use or access denied): {0}"),
+        ["log_junk_total"] = ("Усього видалено файлів: {0}, звільнено {1}.", "Total files deleted: {0}, freed {1}."),
+
+        ["log_reg"] = ("Реєстр {0}\\{1}: {2} → {3}", "Registry {0}\\{1}: {2} → {3}"),
+        ["desc_VisualFXSetting"] = ("візуальні ефекти: «Найкраща швидкодія»", "visual effects: best performance"),
+        ["desc_MinAnimate"] = ("анімацію згортання/розгортання вікон вимкнено", "window minimize/maximize animation off"),
+        ["desc_AllowTelemetry"] = ("телеметрію вимкнено", "telemetry off"),
+        ["desc_DoNotShowFeedbackNotifications"] = ("сповіщення про відгуки вимкнено", "feedback notifications off"),
+        ["desc_TcpTimedWaitDelay"] = ("TIME_WAIT скорочено до 30 с", "TIME_WAIT shortened to 30 s"),
+        ["desc_MaxUserPort"] = ("до 65534 вихідних портів", "up to 65534 outgoing ports"),
+        ["desc_MaxHashTableSize"] = ("більша хеш-таблиця TCP-з’єднань", "larger TCP connection hash table"),
+        ["desc_EnablePMTUBHDetect"] = ("виявлення «чорних дір» PMTU вимкнено", "PMTU black-hole detection off"),
+        ["desc_EnablePMTUDiscovery"] = ("виявлення PMTU увімкнено", "PMTU discovery on"),
+        ["log_visual_refresh"] = (
+            "Параметри інтерфейсу оновлено; для повного ефекту вийдіть із Windows і увійдіть знову.",
+            "UI parameters refreshed; sign out of Windows and back in for the full effect."),
+        ["log_svc_stopped"] = ("Службу {0} зупинено та вимкнено", "Service {0} stopped and disabled"),
+        ["log_svc_disabled"] = ("Службу {0} вимкнено (тип запуску: Disabled)", "Service {0} disabled (startup type: Disabled)"),
+        ["log_svc_already"] = ("Службу {0} уже було вимкнено", "Service {0} was already disabled"),
+        ["log_svc_missing"] = ("Службу {0} не знайдено, пропущено", "Service {0} not found, skipped"),
+        ["log_svc_bt"] = (
+            "Службу {0} залишено: виявлено підключені Bluetooth-пристрої",
+            "Service {0} kept: paired Bluetooth devices were detected"),
+        ["log_svc_error"] = ("Служба {0}: {1}", "Service {0}: {1}"),
+        ["log_volcache"] = ("Вибрано для очищення: {0}", "Selected for cleanup: {0}"),
+        ["log_cleanmgr"] = (
+            "cleanmgr завершив роботу, на системному диску звільнено приблизно {0}",
+            "cleanmgr finished, about {0} freed on the system drive"),
+        ["log_defender_off"] = ("Захист Defender у реальному часі вимкнено", "Defender real-time protection turned off"),
+        ["log_pagefile_auto"] = ("Автокерування файлом підкачки вимкнено", "Automatic page file management turned off"),
+        ["log_pagefile_removed"] = ("Видалено налаштування файлу підкачки: {0}", "Page file setting removed: {0}"),
+
+        ["log_dns"] = ("DNS на адаптері «{0}»: {1}", "DNS on adapter \"{0}\": {1}"),
+        ["log_flush"] = ("DNS-кеш скинуто", "DNS cache flushed"),
+        ["log_winsock"] = ("Winsock скинуто (потрібне перезавантаження)", "Winsock reset (restart required)"),
+        ["log_ipv4"] = ("Стек IPv4 скинуто (потрібне перезавантаження)", "IPv4 stack reset (restart required)"),
+        ["log_mtu"] = ("MTU на адаптері «{0}» ({1}): {2} → {3}", "MTU on adapter \"{0}\" ({1}): {2} → {3}"),
+        ["log_net_ok"] = ("Мережеві налаштування застосовано.", "Network settings applied."),
+
+        ["log_scan_duration"] = ("Тривалість перевірки: {0}", "Scan duration: {0}"),
+        ["log_scan_exit"] = ("Код завершення MpCmdRun: {0}", "MpCmdRun exit code: {0}"),
+        ["log_scan_threat_count"] = ("Виявлено загроз: {0}", "Threats found: {0}"),
+
+        ["log_uninstall_done"] = ("Деінсталятор «{0}» завершив роботу.", "The uninstaller for \"{0}\" has finished."),
+        ["log_bloat_done"] = (
+            "Оброблено: Xbox, Solitaire, News, Weather, Groove Music, Movies & TV, Get Help, Tips.",
+            "Processed: Xbox, Solitaire, News, Weather, Groove Music, Movies & TV, Get Help, Tips."),
+
+        ["unit_b"] = ("Б", "B"),
+        ["unit_kb"] = ("КБ", "KB"),
+        ["unit_mb"] = ("МБ", "MB"),
+        ["unit_gb"] = ("ГБ", "GB"),
+        ["unit_min"] = ("хв", "min"),
+        ["unit_sec"] = ("с", "s")
     };
 
     public static string T(string key) =>
