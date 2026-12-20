@@ -9,12 +9,21 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using KBOptimizer.Models;
 using KBOptimizer.Services;
+using KBOptimizer.ViewModels;
 
 namespace KBOptimizer;
 
 public partial class MainWindow : Window
 {
     private const int MaxLogLines = 1500;
+
+    // Page indexes = the Tag of the sidebar buttons in MainWindow.xaml
+    private const int PageHomeIndex = 0;
+    private const int PageAppsIndex = 1;
+    private const int PageNetIndex = 2;
+    private const int PageSettingsIndex = 3;
+    private const int PageSystemIndex = 4;
+    private const int PageGameIndex = 5;
 
     private static readonly string[] SwatchColors =
     {
@@ -23,20 +32,40 @@ public partial class MainWindow : Window
     };
 
     private readonly ObservableCollection<LogEntry> _log = new();
+    private readonly UiText _ui = new();
+    private readonly Button[] _navButtons;
+    private readonly FrameworkElement[] _pages;
+
     private bool _syncing;
+    private bool _busy;
+    private SystemSnapshot? _snapshot;
+    private int _score;
+    private DiskDetails? _diskDetails;
 
     public MainWindow()
     {
         InitializeComponent();
 
+        DataContext = _ui;
+
+        _navButtons = new[] { NavHome, NavApps, NavNet, NavSettings, NavSystem, NavGame };
+        _pages = new FrameworkElement[] { PageHome, PageApps, PageNet, PageSettings, PageSystem, PageGame };
+
         LogList.ItemsSource = _log;
         _log.CollectionChanged += (_, _) =>
             LogPlaceholder.Visibility = _log.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
+        foreach (var box in GameBoxes()) box.IsChecked = true;
+
         BuildSwatches();
         SyncSettingsControls();
-        Localize(this);
+        ShowPage(PageHomeIndex);
+        UpdateThemeButton();
+        UpdateGameUi();
+        ShowChips(null);
         SetStatus("ready");
+
+        Loaded += async (_, _) => await LoadSystemAsync();
     }
 
     protected override void OnClosed(EventArgs e)
@@ -45,30 +74,249 @@ public partial class MainWindow : Window
         base.OnClosed(e);
     }
 
-    private void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+    // ───────────────────────── navigation ─────────────────────────
 
-    private void Close_Click(object sender, RoutedEventArgs e) => Close();
-
-    private void OpenApps_Click(object sender, RoutedEventArgs e) => Tabs.SelectedItem = AppsTab;
-
-    private void OpenNet_Click(object sender, RoutedEventArgs e) => Tabs.SelectedItem = NetTab;
-
-    private void ClearLog_Click(object sender, RoutedEventArgs e) => _log.Clear();
-
-    private async void Tabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private async void Nav_Click(object sender, RoutedEventArgs e)
     {
-        if (!IsLoaded || !ReferenceEquals(e.OriginalSource, Tabs)) return;
+        if (sender is not Button { Tag: string tag } || !int.TryParse(tag, out var index)) return;
 
-        AppSettings.Save();
-        if (ReferenceEquals(Tabs.SelectedItem, AppsTab) && AppList.ItemsSource is null)
-            await RunBusy("loading", LoadAppsAsync);
+        ShowPage(index);
+
+        if (index == PageAppsIndex && AppList.ItemsSource is null)
+            await RunBusy("loading", LoadAppsAsync, showLog: false);
     }
 
-    private async void RefreshApps_Click(object sender, RoutedEventArgs e) =>
-        await RunBusy("loading", LoadAppsAsync);
+    private void OpenGameBoost_Click(object sender, RoutedEventArgs e) => ShowPage(PageGameIndex);
 
-    private async Task LoadAppsAsync() =>
-        AppList.ItemsSource = await Task.Run(UninstallService.Load);
+    private void ShowPage(int index)
+    {
+        for (var i = 0; i < _pages.Length; i++)
+            _pages[i].Visibility = i == index ? Visibility.Visible : Visibility.Collapsed;
+
+        foreach (var button in _navButtons)
+        {
+            var active = button.Tag is string tag && tag == index.ToString();
+            if (active)
+            {
+                button.SetResourceReference(BackgroundProperty, "Accent");
+                button.Foreground = Brushes.White;
+            }
+            else
+            {
+                button.ClearValue(BackgroundProperty);
+                button.ClearValue(ForegroundProperty);
+            }
+        }
+    }
+
+    private void Theme_Click(object sender, RoutedEventArgs e)
+    {
+        AppSettings.Light = !AppSettings.Light;
+        ThemeService.Apply(AppSettings.Light);
+        AppSettings.Save();
+        UpdateThemeButton();
+    }
+
+    private void UpdateThemeButton() =>
+        ThemeButton.Content = Loc.T(AppSettings.Light ? "theme_dark" : "theme_light");
+
+    // ───────────────────────── system page ─────────────────────────
+
+    private async Task LoadSystemAsync()
+    {
+        var disks = await Task.Run(SystemInfoService.GetDisks);
+        DiskBox.ItemsSource = disks;
+
+        var systemRoot = Path.GetPathRoot(Environment.SystemDirectory)?.TrimEnd('\\');
+        DiskBox.SelectedItem =
+            disks.FirstOrDefault(d => string.Equals(d.Name, systemRoot, StringComparison.OrdinalIgnoreCase))
+            ?? disks.FirstOrDefault();
+
+        _snapshot = await SystemInfoService.ReadAsync();
+        _score = _snapshot.Score;
+        ApplySnapshot();
+    }
+
+    private void ApplySnapshot()
+    {
+        if (_snapshot is not { } s) return;
+
+        var uptime = $"{(int)s.Uptime.TotalDays} {Loc.T("unit_day")} {s.Uptime.Hours} {Loc.T("unit_hour")} {s.Uptime.Minutes} {Loc.T("unit_min")}";
+
+        SpecList.ItemsSource = new[]
+        {
+            new SpecItem(Loc.T("spec_os"), s.Os),
+            new SpecItem(Loc.T("spec_cpu"), s.Cpu),
+            new SpecItem(Loc.T("spec_ram"), s.RamBytes > 0 ? Fmt.Size(s.RamBytes) : "—"),
+            new SpecItem(Loc.T("spec_gpu"), s.Gpu),
+            new SpecItem(Loc.T("spec_board"), s.Board),
+            new SpecItem(Loc.T("spec_uptime"), uptime)
+        };
+
+        SetScore(_score);
+    }
+
+    private async Task RefreshScoreAsync()
+    {
+        if (_snapshot is null) return;
+        _score = await SystemInfoService.ScoreAsync();
+        SetScore(_score);
+    }
+
+    private void SetScore(int score)
+    {
+        ScoreText.Text = $"{score}%";
+        ScoreArc.Data = BuildArc(score);
+        ScoreLabel.Text = Loc.T(score >= 85 ? "score_great" : score >= 60 ? "score_good" : "score_poor");
+    }
+
+    /// <summary>Arc for the 130×130 ring (centre 65,65 · radius 60), starting at 12 o'clock.</summary>
+    private static Geometry? BuildArc(int percent)
+    {
+        if (percent <= 0) return null;
+
+        const double centre = 65, radius = 60;
+        var angle = Math.Min(percent, 99.99) / 100 * 360;
+        var radians = (angle - 90) * Math.PI / 180;
+        var end = new Point(centre + radius * Math.Cos(radians), centre + radius * Math.Sin(radians));
+
+        var figure = new PathFigure { StartPoint = new Point(centre, centre - radius), IsClosed = false };
+        figure.Segments.Add(new ArcSegment(end, new Size(radius, radius), 0, angle > 180, SweepDirection.Clockwise, true));
+
+        var geometry = new PathGeometry();
+        geometry.Figures.Add(figure);
+        geometry.Freeze();
+        return geometry;
+    }
+
+    private async void DiskBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (DiskBox.SelectedItem is not DiskItem disk) return;
+
+        ShowDisk(disk);
+        var details = await Task.Run(() => SystemInfoService.DescribeDisk(disk.Name));
+        if (!ReferenceEquals(DiskBox.SelectedItem, disk)) return;
+
+        _diskDetails = details;
+        ShowChips(details);
+    }
+
+    private void ShowDisk(DiskItem disk)
+    {
+        DiskUsed.Text = string.Format(Loc.T("disk_used"), Fmt.Size(disk.Used));
+        DiskFree.Text = string.Format(Loc.T("disk_free"), Fmt.Size(disk.Free), Fmt.Size(disk.Total));
+        DiskBar.Value = disk.Percent;
+    }
+
+    private void ShowChips(DiskDetails? details)
+    {
+        if (details is null)
+        {
+            OptChip.Visibility = Visibility.Collapsed;
+            HealthChip.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        SetChip(OptChip, OptText, string.Format(Loc.T("disk_type"), details.Media), Color.FromRgb(0x5B, 0x8C, 0xFF));
+
+        var healthColor = details.Health switch
+        {
+            "ok" => Color.FromRgb(0x3F, 0xB9, 0x50),
+            "warn" => Color.FromRgb(0xE5, 0xA2, 0x3A),
+            "bad" => Color.FromRgb(0xF8, 0x51, 0x49),
+            _ => Color.FromRgb(0x8A, 0x93, 0xA3)
+        };
+        SetChip(HealthChip, HealthText, string.Format(Loc.T("disk_health"), Loc.T("health_" + details.Health)), healthColor);
+    }
+
+    private static void SetChip(Border chip, TextBlock label, string text, Color color)
+    {
+        chip.Visibility = Visibility.Visible;
+        chip.Background = new SolidColorBrush(Color.FromArgb(0x33, color.R, color.G, color.B));
+        label.Foreground = new SolidColorBrush(color);
+        label.Text = text;
+    }
+
+    // ───────────────────────── game boost ─────────────────────────
+
+    private IEnumerable<CheckBox> GameBoxes() =>
+        new[] { GmPower, GmBg, GmGpu, GmCpu, GmNet, GmRam, GmNotify, GmVisual };
+
+    private void UpdateGameUi()
+    {
+        var active = GameBoost.IsActive;
+        GameState.Text = Loc.T(active ? "game_on" : "game_off");
+        GameButtonText.Text = Loc.T(active ? "game_stop" : "game_start");
+        foreach (var box in GameBoxes()) box.IsEnabled = !active;
+    }
+
+    private async void GameBoost_Click(object sender, RoutedEventArgs e)
+    {
+        if (GameBoost.IsActive)
+        {
+            await RunBusy("game_restoring", async () =>
+            {
+                AddLog(LogLevel.Header, Loc.T("log_game_off_header"));
+                var failed = await GameBoost.DisableAsync(AddLog);
+                if (failed == 0)
+                {
+                    AddLog(LogLevel.Success, Loc.T("game_restored"));
+                    SetStatus("game_restored");
+                }
+                else
+                {
+                    AddLog(LogLevel.Warning, string.Format(Loc.T("game_done_errors"), failed));
+                    SetStatus("game_done_errors", failed);
+                }
+            }, showLog: false);
+
+            UpdateGameUi();
+            return;
+        }
+
+        var options = new GameOptions(
+            GmPower.IsChecked == true, GmBg.IsChecked == true, GmGpu.IsChecked == true, GmCpu.IsChecked == true,
+            GmNet.IsChecked == true, GmRam.IsChecked == true, GmNotify.IsChecked == true, GmVisual.IsChecked == true);
+
+        if (!options.Any)
+        {
+            SetStatus("game_nothing");
+            return;
+        }
+
+        if (!Confirm(Loc.T("confirm_action"))) return;
+
+        await RunBusy("game_running", async () =>
+        {
+            AddLog(LogLevel.Header, Loc.T("log_game_header"));
+
+            var failed = 0;
+            try
+            {
+                failed = await GameBoost.EnableAsync(options, AddLog);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                failed = 1;
+                AddLog(LogLevel.Error, string.Format(Loc.T("log_step_failed"), ex.Message));
+            }
+
+            if (failed == 0)
+            {
+                AddLog(LogLevel.Success, Loc.T("game_done"));
+                SetStatus("game_done");
+            }
+            else
+            {
+                AddLog(LogLevel.Warning, string.Format(Loc.T("game_done_errors"), failed));
+                SetStatus("game_done_errors", failed);
+            }
+        }, showLog: false);
+
+        UpdateGameUi();
+    }
+
+    // ───────────────────────── home actions ─────────────────────────
 
     private async void CreateRestore_Click(object sender, RoutedEventArgs e)
     {
@@ -106,6 +354,8 @@ public partial class MainWindow : Window
             Progress.Value = steps.Count;
             SetStatus("optimize_done", outcome.Applied, outcome.Failed);
         });
+
+        await RefreshScoreAsync();
     }
 
     private async void CleanJunk_Click(object sender, RoutedEventArgs e)
@@ -118,6 +368,8 @@ public partial class MainWindow : Window
             var result = await OptimizerActions.CleanJunkAsync(AddLog);
             SetStatus("junk_done", Fmt.Size(result.Bytes));
         });
+
+        await RefreshScoreAsync();
     }
 
     private async void Scan_Click(object sender, RoutedEventArgs e)
@@ -200,10 +452,22 @@ public partial class MainWindow : Window
             AddLog(LogLevel.Info, Loc.T("ultra_restart"));
             SetStatus("ultra_done", elapsed, failed);
         });
+
+        await RefreshScoreAsync();
     }
 
     private async Task<int> RunPlanAsync(IReadOnlyList<OptimizationStep> steps) =>
         (await OptimizerActions.RunOptimizationAsync(steps, AddLog)).Failed;
+
+    private void ClearLog_Click(object sender, RoutedEventArgs e) => _log.Clear();
+
+    // ───────────────────────── apps ─────────────────────────
+
+    private async void RefreshApps_Click(object sender, RoutedEventArgs e) =>
+        await RunBusy("loading", LoadAppsAsync, showLog: false);
+
+    private async Task LoadAppsAsync() =>
+        AppList.ItemsSource = await Task.Run(UninstallService.Load);
 
     private async void UninstallSelected_Click(object sender, RoutedEventArgs e)
     {
@@ -226,7 +490,7 @@ public partial class MainWindow : Window
                     await UninstallService.UninstallAsync(app);
                     AddLog(LogLevel.Success, string.Format(Loc.T("log_uninstall_done"), app.Name));
                 }
-                catch (Win32Exception ex)
+                catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
                 {
                     ShowError("uninstall_fail", $"{app.Name}: {ex.Message}");
                 }
@@ -263,6 +527,8 @@ public partial class MainWindow : Window
         });
     }
 
+    // ───────────────────────── network ─────────────────────────
+
     private async void UltraBoost_Click(object sender, RoutedEventArgs e)
     {
         if (!Confirm(Loc.T("net_confirm"))) return;
@@ -283,25 +549,6 @@ public partial class MainWindow : Window
         steps.Add(new NetStep("net_step_mtu", () => NetworkBoost.SetMtuAsync(mtu)));
 
         await RunNetworkAsync(steps, "net_done");
-    }
-
-    private async void DnsBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_syncing || DnsBox.SelectedItem is not DnsProvider provider) return;
-
-        if (!Confirm(Loc.T("net_confirm")))
-        {
-            _syncing = true;
-            DnsBox.SelectedIndex = -1;
-            _syncing = false;
-            return;
-        }
-
-        var steps = new List<NetStep>
-        {
-            new("net_step_dns", () => NetworkBoost.SetDnsAsync(provider))
-        };
-        await RunNetworkAsync(steps, "net_dns_done");
     }
 
     private async void RegistryTweaks_Click(object sender, RoutedEventArgs e)
@@ -349,11 +596,8 @@ public partial class MainWindow : Window
 
     private int SelectedMtu() => MtuJumbo.IsChecked == true ? 9000 : 1500;
 
-    private async Task RunNetworkAsync(IReadOnlyList<NetStep> steps, string doneKey)
-    {
-        Tabs.SelectedItem = HomeTab;
-
-        await RunBusy("net_running", async () =>
+    private Task RunNetworkAsync(IReadOnlyList<NetStep> steps, string doneKey) =>
+        RunBusy("net_running", async () =>
         {
             AddLog(LogLevel.Header, Loc.T("log_net_header"));
 
@@ -372,11 +616,12 @@ public partial class MainWindow : Window
             else
                 SetStatus("net_done_errors", errors);
         });
-    }
+
+    // ───────────────────────── settings ─────────────────────────
 
     private void BuildSwatches()
     {
-        var style = (Style)FindResource("SwatchButton");
+        var style = (Style)FindResource("Swatch");
         foreach (var hex in SwatchColors)
         {
             var color = (Color)ColorConverter.ConvertFromString(hex);
@@ -413,7 +658,6 @@ public partial class MainWindow : Window
         SliderG.Value = color.G;
         SliderB.Value = color.B;
         HexBox.Text = AppSettings.ToHex(color);
-        PreviewBox.Background = new SolidColorBrush(color);
         _syncing = false;
 
         AppSettings.Accent = color;
@@ -483,16 +727,37 @@ public partial class MainWindow : Window
     private void Language_Checked(object sender, RoutedEventArgs e)
     {
         if (_syncing) return;
+
         AppSettings.Language = ReferenceEquals(sender, LangEn) ? "en" : "uk";
         AppSettings.Save();
-        Localize(this);
-        SetStatus("ready");
+        RefreshTexts();
     }
 
-    private async Task RunBusy(string statusKey, Func<Task> work)
+    /// <summary>Re-translates everything that is set from code (the rest updates through UiText bindings).</summary>
+    private void RefreshTexts()
     {
+        _ui.RaiseAll();
+        UpdateThemeButton();
+        UpdateGameUi();
+        ApplySnapshot();
+
+        if (DiskBox.SelectedItem is DiskItem disk) ShowDisk(disk);
+        if (_diskDetails is not null) ShowChips(_diskDetails);
+
+        if (!_busy) SetStatus("ready");
+    }
+
+    // ───────────────────────── shared helpers ─────────────────────────
+
+    private async Task RunBusy(string statusKey, Func<Task> work, bool showLog = true)
+    {
+        if (_busy) return;
+
+        _busy = true;
         SetBusy(true);
         SetStatus(statusKey);
+        if (showLog) ShowPage(PageHomeIndex);
+
         try
         {
             await work();
@@ -500,16 +765,19 @@ public partial class MainWindow : Window
         finally
         {
             SetBusy(false);
+            _busy = false;
         }
     }
 
     private void SetBusy(bool busy)
     {
-        LeftPanel.IsEnabled = !busy;
-        RightPanel.IsEnabled = !busy;
-        AppsTab.IsEnabled = !busy;
-        NetTab.IsEnabled = !busy;
-        SettingsTab.IsEnabled = !busy;
+        NavPanel.IsEnabled = !busy;
+        HomeActions.IsEnabled = !busy;
+        PageSystem.IsEnabled = !busy;
+        PageGame.IsEnabled = !busy;
+        PageApps.IsEnabled = !busy;
+        PageNet.IsEnabled = !busy;
+        PageSettings.IsEnabled = !busy;
 
         Progress.IsIndeterminate = busy;
         if (!busy)
@@ -555,31 +823,4 @@ public partial class MainWindow : Window
         step.WarningKey is null
             ? $"{Loc.T(step.TitleKey)}\n\n{Loc.T("confirm_action")}"
             : $"{Loc.T(step.TitleKey)}\n\n{Loc.T(step.WarningKey)}\n\n{Loc.T("confirm_action")}";
-
-    private static void Localize(DependencyObject node)
-    {
-        foreach (var child in LogicalTreeHelper.GetChildren(node))
-        {
-            if (child is not DependencyObject element) continue;
-
-            if (element is FrameworkElement { Tag: string key })
-            {
-                var text = Loc.T(key);
-                switch (element)
-                {
-                    case TextBlock block:
-                        block.Text = text;
-                        break;
-                    case HeaderedContentControl tab:
-                        tab.Header = text;
-                        break;
-                    case ContentControl control:
-                        control.Content = text;
-                        break;
-                }
-            }
-
-            Localize(element);
-        }
-    }
 }

@@ -10,11 +10,13 @@ public static class AppSettings
     private const string LanguageKey = "Language";
     private const string RiskKey = "RiskMode";
     private const string SysMainKey = "DisableSysMain";
+    private const string ThemeKey = "Theme";
 
     public static Color Accent { get; set; } = Color.FromRgb(0x00, 0x78, 0xD4);
     public static string Language { get; set; } = "uk";
     public static bool Aggressive { get; set; }
     public static bool DisableSysMain { get; set; }
+    public static bool Light { get; set; }
 
     public static string ToHex(Color color) => $"#{color.R:X2}{color.G:X2}{color.B:X2}";
 
@@ -24,6 +26,7 @@ public static class AppSettings
         Language = ConfigurationManager.AppSettings[LanguageKey] == "en" ? "en" : "uk";
         Aggressive = ConfigurationManager.AppSettings[RiskKey] == "Aggressive";
         DisableSysMain = ConfigurationManager.AppSettings[SysMainKey] == "true";
+        Light = ConfigurationManager.AppSettings[ThemeKey] == "Light";
     }
 
     public static void Save()
@@ -35,6 +38,7 @@ public static class AppSettings
             Write(config, LanguageKey, Language);
             Write(config, RiskKey, Aggressive ? "Aggressive" : "Safe");
             Write(config, SysMainKey, DisableSysMain ? "true" : "false");
+            Write(config, ThemeKey, Light ? "Light" : "Dark");
             config.Save(ConfigurationSaveMode.Modified);
             ConfigurationManager.RefreshSection("appSettings");
         }
