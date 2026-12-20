@@ -3,8 +3,9 @@
 **KB OPTIMIZING · Global Kb** · version **1.0.2**
 
 A Windows 10/11 desktop utility (.NET 8, WPF): system optimization, Game Boost, junk cleaning, app uninstaller, Defender quick scan and network tuning. Dark and light themes, custom accent color, Ukrainian and English UI.
+<img width="1103" height="702" alt="image" src="https://github.com/user-attachments/assets/d31fcf34-2eb9-4f7b-973d-6ef586f44648" />
 
-<img width="1121" height="718" alt="image" src="https://github.com/user-attachments/assets/9b8a3417-6abc-4721-8751-7e2870527058" />
+
 
 ## What's new in 1.0.2
 
